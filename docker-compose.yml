@@ -1,0 +1,15 @@
+services:
+  db-backup:
+    build:
+      context: .
+      args:
+        PG_VERSION: ${PG_VERSION:-17}
+    container_name: db-backup
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - ./backups:/backups
+    # "host" deixa o container acessar o banco em localhost da VPS.
+    # Se o banco roda em outro container, remova a linha abaixo,
+    # use DB_HOST=<nome do serviço> e coloque os dois na mesma rede.
+    network_mode: host

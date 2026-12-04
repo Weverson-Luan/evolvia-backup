@@ -1,0 +1,7 @@
+.env
+backups/
+*.dump
+*.sql.gz
+*.archive.gz
+node_modules/
+dist/

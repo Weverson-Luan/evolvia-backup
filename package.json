@@ -1,0 +1,29 @@
+{
+  "name": "db-backup-r2",
+  "version": "1.0.0",
+  "description": "Backup automático de banco de dados (Postgres, MySQL, Mongo) para o Cloudflare R2",
+  "type": "module",
+  "main": "dist/index.js",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsx --env-file=.env src/index.ts",
+    "start": "node dist/index.js cron",
+    "backup": "node dist/index.js backup",
+    "list": "node dist/index.js list",
+    "latest": "node dist/index.js latest",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.700.0",
+    "@aws-sdk/lib-storage": "^3.700.0",
+    "croner": "^9.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0"
+  }
+}
