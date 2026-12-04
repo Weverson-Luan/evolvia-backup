@@ -5,3 +5,4 @@ backups/
 *.archive.gz
 node_modules/
 dist/
+.env.production

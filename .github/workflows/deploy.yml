@@ -1,0 +1,140 @@
+name: Deploy to Production
+
+# Roda o CI (ci.yml reutilizado) e, se passar, faz build da imagem + deploy na VPS.
+# Disparado por push na main (inclui merge de PR) ou manualmente em Actions → Deploy to Production → Run workflow.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      run_backup_now:
+        description: 'Fazer um backup logo após o deploy'
+        type: boolean
+        default: false
+
+concurrency:
+  group: deploy-evolvia-backup-production
+  cancel-in-progress: false
+
+env:
+  REGISTRY: ghcr.io
+
+jobs:
+  ci:
+    name: CI
+    uses: ./.github/workflows/ci.yml
+    secrets: inherit
+
+  build:
+    name: Build and push image
+    needs: ci
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+
+    outputs:
+      image: ghcr.io/${{ steps.image.outputs.repository }}:${{ steps.image.outputs.sha }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Resolve image repository (lowercase) and sha
+        id: image
+        run: |
+          echo "repository=${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and push backup image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          build-args: |
+            PG_VERSION=16
+          tags: |
+            ${{ env.REGISTRY }}/${{ steps.image.outputs.repository }}:${{ steps.image.outputs.sha }}
+            ${{ env.REGISTRY }}/${{ steps.image.outputs.repository }}:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    name: Deploy to VPS
+    needs: build
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      packages: read
+
+    steps:
+      - name: Deploy over SSH
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          BACKUP_IMAGE: ${{ needs.build.outputs.image }}
+          GHCR_TOKEN: ${{ secrets.VPS_GHCR_TOKEN || secrets.GITHUB_TOKEN }}
+          GHCR_USERNAME: ${{ github.actor }}
+          REGISTRY: ${{ env.REGISTRY }}
+          APP_DIR: ${{ secrets.APP_DIR || '/opt/workspace/evolvia-backup' }}
+          DEPLOY_BRANCH: ${{ github.ref_name }}
+          RUN_BACKUP_NOW: ${{ inputs.run_backup_now || false }}
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_SSH_PORT || 22 }}
+          envs: BACKUP_IMAGE,GHCR_TOKEN,GHCR_USERNAME,REGISTRY,APP_DIR,DEPLOY_BRANCH,RUN_BACKUP_NOW
+          script: |
+            set -euo pipefail
+
+            if [ ! -d "${APP_DIR}" ]; then
+              echo "Directory ${APP_DIR} not found. Clone the repo on the VPS first (git clone -b ${DEPLOY_BRANCH} ...) or set the APP_DIR secret."
+              exit 1
+            fi
+
+            cd "${APP_DIR}"
+
+            if [ ! -f .env.production ]; then
+              echo "Missing .env.production in ${APP_DIR}"
+              exit 1
+            fi
+
+            # Atualiza antes de rodar, para executar a versão mais recente do deploy.sh
+            git fetch origin "${DEPLOY_BRANCH}"
+            git checkout "${DEPLOY_BRANCH}"
+            git pull --ff-only origin "${DEPLOY_BRANCH}"
+            chmod +x scripts/deploy.sh
+
+            BACKUP_IMAGE="${BACKUP_IMAGE}" \
+            GHCR_TOKEN="${GHCR_TOKEN}" \
+            GHCR_USERNAME="${GHCR_USERNAME}" \
+            REGISTRY="${REGISTRY}" \
+            APP_DIR="${APP_DIR}" \
+            DEPLOY_BRANCH="${DEPLOY_BRANCH}" \
+            RUN_BACKUP_NOW="${RUN_BACKUP_NOW}" \
+            ./scripts/deploy.sh
+
+      - name: Send Discord notification
+        if: always()
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: |
+          if [ -z "${DISCORD_WEBHOOK_URL}" ]; then exit 0; fi
+          if [ "${{ job.status }}" = "success" ]; then
+            MSG="🚀 Deploy Evolvia Backup em produção concluído (${{ needs.build.outputs.image }})"
+          else
+            MSG="🚨 Deploy Evolvia Backup em produção FALHOU — veja os logs do Actions"
+          fi
+          curl -fsS -H "Content-Type: application/json" -X POST \
+            -d "{\"content\": \"${MSG}\"}" "${DISCORD_WEBHOOK_URL}" || true

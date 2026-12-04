@@ -1,0 +1,45 @@
+name: CI - Build
+
+on:
+  push: ## push feito diretamente para develop ou main
+    branches: ['develop', 'main']
+  pull_request: ## quando PR criada ou atualizada apontando para develop ou main
+    branches: ['develop', 'main']
+  workflow_call: ## permite o deploy.yml reutilizar este workflow como etapa de verificação
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies ## lockfile congelado
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Build
+        run: npm run build
+
+      - name: Send Discord notification
+        if: always()
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: |
+          if [ -z "${DISCORD_WEBHOOK_URL}" ]; then exit 0; fi
+          if [ "${{ job.status }}" = "success" ]; then
+            MSG="✅ Evolvia Backup — build passou (${GITHUB_REF_NAME})"
+          else
+            MSG="🚨 Evolvia Backup — build FALHOU (${GITHUB_REF_NAME})"
+          fi
+          curl -fsS -H "Content-Type: application/json" -X POST \
+            -d "{\"content\": \"${MSG}\"}" "${DISCORD_WEBHOOK_URL}" || true

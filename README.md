@@ -32,6 +32,9 @@ No painel da Cloudflare:
 
 ## 2. Rodar na VPS com Docker (recomendado)
 
+> **Produção do Evolvia:** o deploy é automático via GitHub Actions. Veja [docs/DEPLOY.md](docs/DEPLOY.md).
+
+
 ```bash
 git clone https://github.com/SEU_USUARIO/db-backup-r2.git
 cd db-backup-r2

@@ -1,0 +1,40 @@
+# Produção na VPS — use com .env.production (nunca versionado).
+# Exemplo: docker compose -f docker-compose.prod.yml --env-file .env.production up -d
+# Tutorial completo: docs/DEPLOY.md
+name: evolvia-backup
+
+services:
+    db-backup:
+        image: ${BACKUP_IMAGE}
+        container_name: evolvia-db-backup
+        restart: unless-stopped
+        env_file:
+            - .env.production
+        environment:
+            NODE_ENV: production
+            # Dentro do container os backups vão para /backups (volume abaixo)
+            LOCAL_DIR: /backups
+        volumes:
+            - ./backups:/backups
+        # Dá tempo de terminar um upload em andamento antes de matar o container no deploy
+        stop_grace_period: 2m
+        networks:
+            - db
+        deploy:
+            resources:
+                limits:
+                    memory: 512M
+                    cpus: '1.0'
+        logging:
+            driver: json-file
+            options:
+                max-size: '10m'
+                max-file: '5'
+
+networks:
+    # Rede Docker onde o Postgres do backend já roda (compose "kinder-backend", rede "internal").
+    # Com isso o banco é acessado como DB_HOST=postgres / DB_PORT=5432, sem expor nada para fora.
+    # Confira o nome na VPS com: docker network ls
+    db:
+        external: true
+        name: ${DB_DOCKER_NETWORK:-kinder-backend_internal}
