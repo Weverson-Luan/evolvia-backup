@@ -1,11 +1,18 @@
+/**
+ * IMPORTS
+ */
 import { readdir, rm, stat } from "node:fs/promises";
 import { hostname } from "node:os";
 import { basename, join } from "node:path";
-import type { Config } from "./config.js";
+
 import { createDump } from "./dump.js";
 import { formatBytes, log } from "./logger.js";
+
 import { notify } from "./notify.js";
 import { R2Storage } from "./storage.js";
+
+// typings
+import type { Config } from "./config.js";
 
 async function cleanLocal(dir: string, days: number): Promise<number> {
   const cutoff = Date.now() - days * 24 * 60 * 60 * 1000;
