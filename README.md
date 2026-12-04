@@ -32,7 +32,7 @@ No painel da Cloudflare:
 
 ## 2. Rodar na VPS com Docker (recomendado)
 
-> **Produção do Evolvia:** o deploy é automático via GitHub Actions. Veja [docs/DEPLOY.md](docs/DEPLOY.md).
+> **Produção do Evolvia:** o deploy é automático via GitHub Actions. Veja [docs/DEPLOY.md](docs/DEPLOY.md). Operação do dia a dia: [docs/OPERACAO.md](docs/OPERACAO.md).
 
 
 ```bash

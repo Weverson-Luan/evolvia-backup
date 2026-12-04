@@ -106,6 +106,8 @@ nano .env.production
 
 ## 5. Comandos úteis na VPS
 
+> Guia completo do dia a dia (conferir, rodar, baixar, restaurar): [OPERACAO.md](OPERACAO.md)
+
 ```bash
 cd /opt/workspace/evolvia-backup
 DC="docker compose -f docker-compose.prod.yml --env-file .env.production"
